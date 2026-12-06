@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "net.azisaba"
-version = "1.1.3"
+version = "1.2.0"
 
 java {
     toolchain.languageVersion.set(JavaLanguageVersion.of(8))
@@ -18,6 +18,10 @@ repositories {
     maven { url = uri("https://oss.sonatype.org/content/groups/public/") }
     maven { url = uri("https://jitpack.io/") }
     maven { url = uri("https://hub.spigotmc.org/nexus/content/repositories/snapshots/") }
+    maven {
+        url = uri("https://hub.spigotmc.org/nexus/content/groups/public/")
+        content { includeGroup("net.md-5") }
+    }
 }
 
 dependencies {

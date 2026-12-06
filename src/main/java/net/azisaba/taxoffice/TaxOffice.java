@@ -7,6 +7,7 @@ import net.azisaba.taxoffice.commands.TaxOfficeCommandHandler;
 import net.azisaba.taxoffice.manager.CachedPointsManager;
 import net.azisaba.taxoffice.manager.PointsManager;
 import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.inventory.ItemStack;
@@ -32,8 +33,11 @@ public class TaxOffice extends JavaPlugin {
     private int maximumPoints;
     private String autorankRequirementDescription;
     private String ottDisplayName;
+    private String voteDisplayName;
 
     private final CachedPointsManager pointsManager = new CachedPointsManager(new PointsManager());
+
+    private final PointsManager votePointsManager = new PointsManager(true);
 
     private final Executor syncExecutor = (runnable) -> getServer().getScheduler().runTask(this, runnable);
     private final Executor asyncExecutor = (runnable) -> getServer().getScheduler().runTaskAsynchronously(this, runnable);
@@ -45,6 +49,7 @@ public class TaxOffice extends JavaPlugin {
         this.databaseConfig = new DatabaseConfig(Objects.requireNonNull(getConfig().getConfigurationSection("database"), "database configuration is missing"));
         this.autorankRequirementDescription = getConfig().getString("autorank-requirement-description", "Pay at least %d points to the tax office");
         this.ottDisplayName = getConfig().getString("ott-display-name", null);
+        this.voteDisplayName = getConfig().getString("vote-display-name", null);
         loadAdditionalConfig();
 
         // load database
@@ -69,6 +74,16 @@ public class TaxOffice extends JavaPlugin {
         Objects.requireNonNull(getCommand("taxoffice")).setExecutor(new TaxOfficeCommandHandler());
         if (ottDisplayName != null) {
             Objects.requireNonNull(getCommand("ottt")).setExecutor(new OnTimeToTaxCommandHandler());
+        }
+
+        if (voteDisplayName != null) {
+            if (ottDisplayName != null && ChatColor.translateAlternateColorCodes('&', ottDisplayName)
+                    .equals(ChatColor.translateAlternateColorCodes('&', voteDisplayName))) {
+                getLogger().warning("ott-display-name and vote-display-name match. /votet is disabled.");
+            } else {
+                Objects.requireNonNull(getCommand("votet")).setExecutor(
+                        new OnTimeToTaxCommandHandler(voteDisplayName, votePointsManager, 1L));
+            }
         }
 
         // clear cache every minute
@@ -159,6 +174,20 @@ public class TaxOffice extends JavaPlugin {
     @NotNull
     public PointsManager getPointsManager() {
         return pointsManager;
+    }
+
+    /**
+     * Returns the independent vote balance manager for use by other plugins.
+     * Its methods perform database I/O and should be called asynchronously.
+     */
+    @NotNull
+    public PointsManager getVotePointsManager() {
+        return votePointsManager;
+    }
+
+    @Nullable
+    public String getVoteDisplayName() {
+        return voteDisplayName;
     }
 
     @NotNull

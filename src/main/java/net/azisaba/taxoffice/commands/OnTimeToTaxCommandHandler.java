@@ -1,6 +1,7 @@
 package net.azisaba.taxoffice.commands;
 
 import net.azisaba.taxoffice.TaxOffice;
+import net.azisaba.taxoffice.manager.PointsManager;
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
 import org.bukkit.Material;
@@ -22,11 +23,26 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.logging.Level;
 
 public class OnTimeToTaxCommandHandler implements TabExecutor {
     private static final int COOLTIME_DURATION = 5 * 1000;
     private final Map<UUID, Long> coolTime = new HashMap<>();
-    private final Set<UUID> confirm = new HashSet<>();
+    private final Map<UUID, Object> confirmations = new HashMap<>();
+
+    private final String displayName;
+    private final PointsManager pointsManager;
+    private final long pointsPerTicket;
+
+    public OnTimeToTaxCommandHandler() {
+        this(TaxOffice.getInstance().getOttDisplayName(), TaxOffice.getInstance().getPointsManager(), 10L);
+    }
+
+    public OnTimeToTaxCommandHandler(@Nullable String displayName, @NotNull PointsManager pointsManager, long pointsPerTicket) {
+        this.displayName = displayName == null ? null : ChatColor.translateAlternateColorCodes('&', displayName);
+        this.pointsManager = pointsManager;
+        this.pointsPerTicket = pointsPerTicket;
+    }
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
@@ -35,6 +51,7 @@ public class OnTimeToTaxCommandHandler implements TabExecutor {
             return true;
         }
         Player player = (Player) sender;
+        UUID playerId = player.getUniqueId();
         Set<Integer> slots = new HashSet<>();
         int amount = 0;
         Inventory inventory = player.getInventory();
@@ -49,24 +66,33 @@ public class OnTimeToTaxCommandHandler implements TabExecutor {
             sender.sendMessage(ChatColor.RED + "チケットを持っていません。");
             return true;
         }
-        if (confirm.contains(player.getUniqueId())) {
-            if (checkCoolTime(player.getUniqueId())) {
+        if (confirmations.containsKey(playerId)) {
+            if (checkCoolTime(playerId)) {
                 sender.sendMessage(ChatColor.RED + "クールタイム中です。数秒程度時間を開けてもう一度試してください。");
                 return true;
             }
-            confirm.remove(player.getUniqueId());
+            confirmations.remove(playerId);
+            try {
+                pointsManager.givePoints(playerId, amount * pointsPerTicket);
+            } catch (RuntimeException e) {
+                TaxOffice.getPluginLogger().log(Level.WARNING, "Failed to deposit tickets", e);
+                sender.sendMessage(ChatColor.RED + "チケットの奉納に失敗しました。");
+                return true;
+            }
             for (int slot : slots) {
                 inventory.setItem(slot, null);
             }
-            TaxOffice.getInstance().getPointsManager().givePoints(player.getUniqueId(), amount * 10L);
             sender.sendMessage(ChatColor.GREEN + "チケット" + ChatColor.GOLD + amount + ChatColor.GREEN + "枚を奉納しました。");
-            sender.sendMessage(ChatColor.GREEN + "現在の所持ポイントは" + ChatColor.GOLD + "/taxoffice me" + ChatColor.GREEN + "で表示できます。");
+            if (command.getName().equalsIgnoreCase("ottt")) {
+                sender.sendMessage(ChatColor.GREEN + "現在の所持ポイントは" + ChatColor.GOLD + "/taxoffice me" + ChatColor.GREEN + "で表示できます。");
+            }
         } else {
-            confirm.add(player.getUniqueId());
+            Object confirmation = new Object();
+            confirmations.put(playerId, confirmation);
             sender.sendMessage(ChatColor.GREEN + "チケット" + ChatColor.GOLD + amount + ChatColor.GREEN + "枚を奉納しますか？");
             sender.sendMessage(ChatColor.GREEN + "変換する場合は10秒以内にもう一度同じコマンドを実行してください。");
-            // remove confirm 10 seconds later
-            Bukkit.getScheduler().runTaskLaterAsynchronously(TaxOffice.getInstance(), () -> confirm.remove(player.getUniqueId()), 20 * 10);
+            Bukkit.getScheduler().runTaskLater(TaxOffice.getInstance(),
+                    () -> confirmations.remove(playerId, confirmation), 20 * 10);
         }
         return true;
     }
@@ -77,19 +103,14 @@ public class OnTimeToTaxCommandHandler implements TabExecutor {
     }
 
     @Contract(value = "null -> false", pure = true)
-    private static boolean isTicketItem(@Nullable ItemStack item) {
-        if (item == null || item.getType() != Material.PAPER || !item.hasItemMeta()) {
+    private boolean isTicketItem(@Nullable ItemStack item) {
+        if (displayName == null || item == null || item.getType() != Material.PAPER || !item.hasItemMeta()) {
             return false;
         }
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             return false;
         }
-        String rawDisplayName = TaxOffice.getInstance().getOttDisplayName();
-        if (rawDisplayName == null) {
-            return false;
-        }
-        String displayName = ChatColor.translateAlternateColorCodes('&', rawDisplayName);
         return meta.hasDisplayName() && meta.getDisplayName().equals(displayName);
     }
 

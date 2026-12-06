@@ -27,3 +27,7 @@ database:
 maximum-points: 1000000
 
 autorank-requirement-description: "Pay at least %d points to the tax office"
+
+# Match the exact display name of a PAPER item. Use & for color codes.
+# Set this to enable /votet. Each ticket adds one vote point.
+# vote-display-name: "&a投票チケット"
