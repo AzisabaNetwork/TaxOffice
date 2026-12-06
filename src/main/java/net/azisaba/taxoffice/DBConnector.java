@@ -38,7 +38,12 @@ public class DBConnector {
     }
 
     public static void createTables() throws SQLException {
-        runPrepareStatement("CREATE TABLE IF NOT EXISTS `players` (\n" +
+        createPointsTable("`players`");
+        createPointsTable("`vote_players`");
+    }
+
+    private static void createPointsTable(String table) throws SQLException {
+        runPrepareStatement("CREATE TABLE IF NOT EXISTS " + table + " (\n" +
                 "  `uuid` VARCHAR(36) NOT NULL,\n" +
                 "  `name` VARCHAR(36) NOT NULL,\n" +
                 "  `points` BIGINT NOT NULL DEFAULT 0,\n" +
